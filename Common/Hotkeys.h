@@ -11,6 +11,7 @@
 #include <string>
 
 #include <Keys.h>
+#include <GWCA/Managers/MemoryMgr.h>
 
 #include <imgui.h>
 
@@ -86,30 +87,23 @@ namespace Hotkeys {
 
     inline bool DrawSelector(Hotkey& hotkey, const float width, const char* unset_label = "Set hotkey")
     {
+        static Hotkey pending;
         auto changed = false;
         ImGui::PushItemWidth(width);
         if (ImGui::Button(hotkey.key ? Describe(hotkey).c_str() : unset_label)) {
+            pending = {};
             ImGui::OpenPopup("Select Hotkey");
         }
         if (ImGui::IsItemHovered()) {
             ImGui::SetTooltip("Click to change hotkey");
         }
         if (ImGui::BeginPopup("Select Hotkey")) {
-            static long pending_key = 0;
-            long modifier = 0;
-            ImGui::Text("Press key");
-            if (ImGui::IsKeyDown(ImGuiMod_Ctrl)) {
-                modifier |= ModKey_Control;
+            ImGui::TextUnformatted("Press key");
+            if (GetForegroundWindow() != GW::MemoryMgr::GetGWWindowHandle()) {
+                pending = {};
             }
-            if (ImGui::IsKeyDown(ImGuiMod_Shift)) {
-                modifier |= ModKey_Shift;
-            }
-            if (ImGui::IsKeyDown(ImGuiMod_Alt)) {
-                modifier |= ModKey_Alt;
-            }
-
-            if (pending_key == 0) {
-                for (WORD vkey = 0; vkey < 512; vkey++) {
+            else if (!pending.key) {
+                for (auto vkey = 1; vkey < 256; ++vkey) {
                     switch (vkey) {
                         case VK_CONTROL:
                         case VK_LCONTROL:
@@ -124,20 +118,24 @@ namespace Hotkeys {
                         case VK_RBUTTON:
                             continue;
                         default:
-                            if (::GetKeyState(vkey) & 0x8000) {
-                                pending_key = vkey;
-                            }
+                            break;
                     }
+                    if (!(GetAsyncKeyState(vkey) & 0x8000)) continue;
+                    pending.key = vkey;
+                    if (GetAsyncKeyState(VK_CONTROL) & 0x8000) pending.modifier |= ModKey_Control;
+                    if (GetAsyncKeyState(VK_SHIFT) & 0x8000) pending.modifier |= ModKey_Shift;
+                    if (GetAsyncKeyState(VK_MENU) & 0x8000) pending.modifier |= ModKey_Alt;
+                    break;
                 }
             }
-            else if (!(::GetKeyState(pending_key) & 0x8000)) {
-                hotkey = {pending_key, modifier};
+            else if (!(GetAsyncKeyState(pending.key) & 0x8000)) {
+                hotkey = pending;
                 changed = true;
-                pending_key = 0;
+                pending = {};
                 ImGui::CloseCurrentPopup();
             }
 
-            ImGui::Text("%s", Describe({pending_key, modifier}).c_str());
+            ImGui::TextUnformatted(Describe(pending).c_str());
             ImGui::EndPopup();
         }
         ImGui::PopItemWidth();
